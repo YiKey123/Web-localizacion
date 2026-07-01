@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Protocolo de Búsqueda</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: #050505;
+            color: #00ff41;
+            font-family: 'Share Tech Mono', monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            text-align: center;
+            padding: 20px;
+            /* Efecto CRT sutil */
+            background-image: radial-gradient(circle, rgba(0,255,65,0.05) 0%, rgba(0,0,0,1) 80%);
+        }
+
+        .scanlines {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0) 50%, rgba(0,0,0,0.2) 50%, rgba(0,0,0,0.2));
+            background-size: 100% 4px;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        h1 {
+            font-size: 1.5rem;
+            margin-bottom: 20px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            text-shadow: 0 0 10px #00ff41;
+        }
+
+        .screen {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            max-width: 400px;
+            z-index: 10;
+        }
+
+        .active {
+            display: flex;
+            animation: fadeIn 1s ease-in-out;
+        }
+
+        p {
+            font-size: 1.1rem;
+            margin-bottom: 20px;
+            line-height: 1.5;
+        }
+
+        .btn {
+            background-color: transparent;
+            color: #00ff41;
+            border: 1px solid #00ff41;
+            padding: 12px 24px;
+            font-size: 1.2rem;
+            font-family: inherit;
+            cursor: pointer;
+            text-transform: uppercase;
+            transition: all 0.3s;
+            box-shadow: 0 0 10px rgba(0, 255, 65, 0.2);
+        }
+
+        .btn:hover {
+            background-color: #00ff41;
+            color: #050505;
+            box-shadow: 0 0 20px rgba(0, 255, 65, 0.6);
+        }
+
+        .radar-container {
+            position: relative;
+            width: 200px;
+            height: 200px;
+            border-radius: 50%;
+            border: 2px solid #00ff41;
+            margin: 30px auto;
+            box-shadow: 0 0 20px rgba(0,255,65,0.3);
+            overflow: hidden;
+        }
+
+        .radar-sweep {
+            position: absolute;
+            top: 0; left: 50%;
+            width: 50%; height: 100%;
+            background: linear-gradient(90deg, rgba(0,255,65,0) 0%, rgba(0,255,65,0.5) 100%);
+            transform-origin: left center;
+            animation: sweep 3s infinite linear;
+        }
+
+        .status-box {
+            border: 1px solid #00ff41;
+            padding: 15px;
+            margin-top: 20px;
+            background: rgba(0,255,65,0.1);
+        }
+
+        .clue-text {
+            font-size: 1.5rem;
+            font-weight: bold;
+            margin: 10px 0;
+            text-shadow: 0 0 5px #00ff41;
+        }
+
+        /* Colores dinámicos para el estado de cercanía */
+        .frio { color: #00e5ff; text-shadow: 0 0 10px #00e5ff; }
+        .tibio { color: #ffeb3b; text-shadow: 0 0 10px #ffeb3b; }
+        .caliente { color: #ff9800; text-shadow: 0 0 10px #ff9800; }
+        .ardiendo { color: #ff1744; text-shadow: 0 0 10px #ff1744; animation: blink 1s infinite; }
+
+        @keyframes sweep {
+            to { transform: rotate(360deg); }
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        @keyframes blink {
+            50% { opacity: 0.5; }
+        }
+    </style>
+</head>
+<body>
+    <div class="scanlines"></div>
+
+    <div id="screen-intro" class="screen active">
+        <h1>Sistema de Rastreo</h1>
+        <p>Bienvenida, agente Luz. La misión de hoy requiere discreción y precisión.</p>
+        <p>Para activar el protocolo, necesitamos calibrar tu señal satelital.</p>
+        <button class="btn" onclick="startTracking()">Activar Enlace</button>
+        <p id="error-msg" style="color: #ff1744; margin-top: 15px; font-size: 0.9rem;"></p>
+    </div>
+
+    <div id="screen-start-point" class="screen">
+        <h1>Misión Asignada</h1>
+        <p>Señal establecida. Aún no estás en el punto de extracción inicial.</p>
+        <p>Dirígete a las coordenadas acordadas. El radar principal se activará cuando llegues a la zona cero.</p>
+        <div class="status-box">
+            Distancia al punto de inicio: <br>
+            <span id="dist-to-start" class="clue-text">Calculando...</span>
+        </div>
+    </div>
+
+    <div id="screen-radar" class="screen">
+        <h1>Radar Activo</h1>
+        <p>Protocolo desbloqueado. El objetivo está en movimiento (o esperando). Sigue la señal térmica.</p>
+        <div class="radar-container">
+            <div class="radar-sweep"></div>
+        </div>
+        <div class="status-box">
+            Estado de Proximidad:<br>
+            <span id="clue-display" class="clue-text">Analizando...</span>
+        </div>
+    </div>
+
+    <div id="screen-found" class="screen">
+        <h1>¡Objetivo Localizado!</h1>
+        <p>Has interceptado la señal con éxito.</p>
+        <p class="clue-text ardiendo">DATE LA VUELTA</p>
+    </div>
+
+    <script>
+        // --- COORDENADAS A MODIFICAR ---
+        // Punto inicial donde ella debe pararse (Ej: Entrada de la plaza)
+        const START_COORDS = { lat: -16.496350, lng: -68.137450 }; 
+        
+        // Tu ubicación exacta donde la esperas
+        const TARGET_COORDS = { lat: -16.496100, lng: -68.137200 };
+        // -------------------------------
+
+        // Radio en metros para considerar que llegó al inicio o te encontró
+        const START_RADIUS = 15; // A 15 metros del punto inicial activa el radar
+        const FOUND_RADIUS = 5;  // A 5 metros de ti lanza el mensaje final
+
+        let watchId = null;
+        let currentState = 'SEEKING_START'; // SEEKING_START o SEEKING_TARGET
+
+        const screens = {
+            intro: document.getElementById('screen-intro'),
+            start: document.getElementById('screen-start-point'),
+            radar: document.getElementById('screen-radar'),
+            found: document.getElementById('screen-found')
+        };
+
+        function showScreen(screenName) {
+            Object.values(screens).forEach(s => s.classList.remove('active'));
+            screens[screenName].classList.add('active');
+        }
+
+        function startTracking() {
+            if (!navigator.geolocation) {
+                document.getElementById('error-msg').innerText = "Tu dispositivo no soporta rastreo satelital.";
+                return;
+            }
+
+            document.getElementById('error-msg').innerText = "Estableciendo conexión...";
+
+            watchId = navigator.geolocation.watchPosition(
+                position => {
+                    const currentCoords = {
+                        lat: position.coords.latitude,
+                        lng: position.coords.longitude
+                    };
+                    processLocation(currentCoords);
+                },
+                error => {
+                    let msg = "";
+                    switch(error.code) {
+                        case error.PERMISSION_DENIED: msg = "Permiso de GPS denegado."; break;
+                        case error.POSITION_UNAVAILABLE: msg = "Señal GPS no disponible."; break;
+                        case error.TIMEOUT: msg = "Tiempo de espera agotado."; break;
+                        default: msg = "Error de conexión satelital."; break;
+                    }
+                    document.getElementById('error-msg').innerText = msg;
+                },
+                { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
+            );
+        }
+
+        function processLocation(currentCoords) {
+            if (currentState === 'SEEKING_START') {
+                showScreen('start');
+                const distToStart = calculateDistance(currentCoords, START_COORDS);
+                document.getElementById('dist-to-start').innerText = distToStart + " metros";
+
+                if (distToStart <= START_RADIUS) {
+                    currentState = 'SEEKING_TARGET';
+                    showScreen('radar');
+                }
+            } else if (currentState === 'SEEKING_TARGET') {
+                const distToTarget = calculateDistance(currentCoords, TARGET_COORDS);
+                updateRadarClue(distToTarget);
+
+                if (distToTarget <= FOUND_RADIUS) {
+                    showScreen('found');
+                    navigator.geolocation.clearWatch(watchId);
+                }
+            }
+        }
+
+        function updateRadarClue(dist) {
+            const display = document.getElementById('clue-display');
+            display.className = 'clue-text'; // Reset classes
+
+            if (dist > 50) {
+                display.innerText = "FRÍO (Nivel Glacial)";
+                display.classList.add('frio');
+            } else if (dist > 25) {
+                display.innerText = "TIBIO (Acercándose)";
+                display.classList.add('tibio');
+            } else if (dist > 10) {
+                display.innerText = "CALIENTE (Señal fuerte)";
+                display.classList.add('caliente');
+            } else {
+                display.innerText = "¡ARDIENDO!";
+                display.classList.add('ardiendo');
+            }
+        }
+
+        // Fórmula Haversine para calcular distancia en metros entre dos coordenadas
+        function calculateDistance(coord1, coord2) {
+            const R = 6371e3; // Radio de la Tierra en metros
+            const rad = Math.PI / 180;
+            const lat1 = coord1.lat * rad;
+            const lat2 = coord2.lat * rad;
+            const deltaLat = (coord2.lat - coord1.lat) * rad;
+            const deltaLng = (coord2.lng - coord1.lng) * rad;
+
+            const a = Math.sin(deltaLat/2) * Math.sin(deltaLat/2) +
+                      Math.cos(lat1) * Math.cos(lat2) *
+                      Math.sin(deltaLng/2) * Math.sin(deltaLng/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+
+            return Math.round(R * c);
+        }
+    </script>
+</body>
+</html>
